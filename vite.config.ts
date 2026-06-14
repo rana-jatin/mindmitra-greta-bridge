@@ -15,5 +15,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // three.js + TalkingHead are a large, unavoidable vendor bundle for a 3D
+    // avatar app; raise the limit so the expected size isn't flagged as a warn.
+    chunkSizeWarningLimit: 1200,
   },
 });
