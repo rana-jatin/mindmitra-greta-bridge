@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Backchannel: a brief "I'm with you" signal while otherwise idle — a quick
+  double nod and a light acknowledging smile. Short and low-amplitude.
+-->
+<bml id="backchannel">
+  <head id="nod1" type="nod" repeats="2" amount="0.3" start="0" end="1.4"/>
+  <face id="ack_smile" type="faceFacs" au="12" amount="0.25" start="0" ready="0.3" end="1.4"/>
+</bml>

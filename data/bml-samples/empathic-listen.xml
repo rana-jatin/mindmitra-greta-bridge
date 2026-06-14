@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Empathic listening (the companion case): hold gaze on the user, a soft
+  sustained smile (gentle AU6 cheek raise + AU12 lip corners), and slow
+  periodic understanding nods. No speech — the avatar is listening.
+
+  This is the primary acceptance sequence: gaze to user + soft smile +
+  periodic nods, driven entirely by parsed BML -> blendshape timeline.
+  The third nod is scheduled relative to the second (nod2:end+1.0).
+-->
+<bml id="empathic-listen">
+  <gaze id="gaze1" target="user" start="0" end="8.0"/>
+  <face id="soft_smile" type="faceFacs" au="6,12" amount="0.3,0.35"
+        start="0.5" ready="1.5" relax="6.5" end="8.0"/>
+  <head id="nod1" type="nod" repeats="1" amount="0.22" start="1.5" stroke="2.0" end="3.0"/>
+  <head id="nod2" type="nod" repeats="1" amount="0.20" start="4.0" stroke="4.5" end="5.5"/>
+  <head id="nod3" type="nod" repeats="1" amount="0.24"
+        start="nod2:end+1.0" end="nod2:end+2.5"/>
+</bml>

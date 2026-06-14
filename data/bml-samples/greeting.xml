@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Greeting: look at the user, raise the brows in recognition, a warm smile,
+  a single welcoming nod, and a short spoken hello. The nod's start/end are
+  expressed RELATIVE to the gaze (gaze1:start+offset) to exercise sync
+  resolution in the scheduler.
+-->
+<bml id="greeting">
+  <gaze id="gaze1" target="user" start="0" end="4.0"/>
+  <face id="brows" type="faceFacs" au="1,2" amount="0.5" start="0" ready="0.4" relax="2.0" end="2.6"/>
+  <face id="smile" type="faceFacs" au="6,12" amount="0.65,0.8" start="0.2" ready="0.9" relax="3.0" end="3.6"/>
+  <head id="nod1" type="nod" repeats="1" amount="0.5" start="gaze1:start+0.3" end="gaze1:start+1.6"/>
+  <speech id="sp1" start="0.3">Hi! It's good to see you.</speech>
+</bml>
