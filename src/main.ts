@@ -1,45 +1,93 @@
 /**
- * SPIKE (temporary): validate the TalkingHead driver end-to-end — load the
- * avatar and drive a smile + gentle nod through the realtime morph channel.
- * Replaced by the full demo UI in a later step.
+ * Demo entry point: wires the avatar driver, the mock Greta behavior source,
+ * the realizer, and the inspector panel, and handles the demo UI.
  */
 import './style.css';
 import { TalkingHeadDriver } from './avatar/talkinghead-driver';
-import { faceUnitsToArkit } from './bridge/fap-to-arkit';
-import { HEAD_MOTION } from './config';
+import { Realizer } from './bridge/realizer';
+import { MockGretaSource, SAMPLES } from './behavior-source/mock-greta';
+import { Inspector } from './ui/inspector';
+
+function need<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`missing #${id}`);
+  return node as T;
+}
 
 async function main(): Promise<void> {
-  const container = document.getElementById('avatar');
-  if (!container) throw new Error('missing #avatar');
+  const avatarEl = need('avatar');
+  const statusEl = need('status');
+  const samplesEl = need('samples');
+  const bmlInput = need<HTMLTextAreaElement>('bml-input');
+  const playBtn = need<HTMLButtonElement>('play-btn');
+  const stopBtn = need<HTMLButtonElement>('stop-btn');
+  const inspector = new Inspector(need('timeline'), need('live'));
+
+  const setStatus = (msg: string) => {
+    statusEl.textContent = msg;
+  };
 
   const driver = new TalkingHeadDriver();
-  const status = document.getElementById('status');
-  if (status) status.textContent = 'loading avatar…';
+  const realizer = new Realizer(driver, {
+    onTimeline: (tl) => inspector.showTimeline(tl),
+    onFrame: (s) => inspector.showFrame(s),
+    onStatus: setStatus,
+  });
+  const source = new MockGretaSource();
 
-  await driver.init(container, (loaded, total) => {
-    if (status) status.textContent = `loading avatar… ${total ? Math.round((loaded / total) * 100) : 0}%`;
+  // The realizer is the behavior-source's handler: BML in -> avatar out.
+  let busy = false;
+  source.onBml((bml) => {
+    if (busy) return;
+    busy = true;
+    setControlsEnabled(false);
+    realizer
+      .play(bml)
+      .then(() => setStatus('idle'))
+      .catch((err) => setStatus(`error: ${err?.message ?? err}`))
+      .finally(() => {
+        busy = false;
+        setControlsEnabled(true);
+      });
   });
 
-  if (status) status.textContent = 'avatar ready — smiling + nodding';
-  driver.gaze('user', 60000);
+  function setControlsEnabled(enabled: boolean): void {
+    samplesEl.querySelectorAll('button').forEach((b) => (b.disabled = !enabled));
+    playBtn.disabled = !enabled;
+  }
 
-  // A soft genuine smile (AU6 cheek raise + AU12 lip corners).
-  const smile = faceUnitsToArkit('facs', [
-    { code: 6, amount: 0.5 },
-    { code: 12, amount: 0.7 },
-  ]);
+  // Build sample buttons from the canned set.
+  for (const sample of SAMPLES) {
+    const btn = document.createElement('button');
+    btn.className = 'sample-btn';
+    btn.textContent = sample.label;
+    btn.title = sample.description;
+    btn.addEventListener('click', () => source.emit(sample.id));
+    samplesEl.appendChild(btn);
+  }
 
-  const start = performance.now();
-  driver.setFrameCallback(() => {
-    const t = (performance.now() - start) / 1000;
-    // Gentle periodic nod on top of the sustained smile.
-    const pitch = HEAD_MOTION.nodMaxRad * 0.5 * (0.5 - 0.5 * Math.cos(t * 1.6));
-    driver.commitFrame({ ...smile, headRotateX: pitch });
+  playBtn.addEventListener('click', () => {
+    const bml = bmlInput.value.trim();
+    if (bml) source.emitRaw(bml);
   });
+  stopBtn.addEventListener('click', () => realizer.stop());
+
+  // Seed the paste box with the empathic-listen sample for discoverability.
+  bmlInput.value = SAMPLES.find((s) => s.id === 'empathic-listen')?.bml.trim() ?? '';
+
+  // Load the avatar.
+  setControlsEnabled(false);
+  setStatus('loading avatar…');
+  await driver.init(avatarEl, (loaded, total) =>
+    setStatus(`loading avatar… ${total ? Math.round((loaded / total) * 100) : 0}%`),
+  );
+  driver.gaze('user', 60000); // resting eye contact until a sequence plays
+  setStatus('ready — pick a behavior');
+  setControlsEnabled(true);
 }
 
 main().catch((err) => {
   console.error(err);
-  const status = document.getElementById('status');
-  if (status) status.textContent = `error: ${err?.message ?? err}`;
+  const statusEl = document.getElementById('status');
+  if (statusEl) statusEl.textContent = `error: ${err?.message ?? err}`;
 });

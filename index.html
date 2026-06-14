@@ -6,10 +6,39 @@
     <title>MindMitra · Greta Bridge — BML → TalkingHead</title>
   </head>
   <body>
-    <div id="app">
-      <div id="avatar" style="width: 100vw; height: 100vh"></div>
-      <div id="status"></div>
-    </div>
+    <header id="topbar">
+      <div class="brand">
+        <strong>MindMitra · Greta Bridge</strong>
+        <span class="tag">BML → FAP/FACS → ARKit → TalkingHead</span>
+      </div>
+      <div id="status">starting…</div>
+    </header>
+
+    <main id="layout">
+      <section id="stage">
+        <div id="avatar"></div>
+        <div id="controls">
+          <div class="control-group">
+            <label class="control-label">Canned behaviors (mock Greta)</label>
+            <div id="samples" class="row"></div>
+          </div>
+          <div class="control-group grow">
+            <label class="control-label" for="bml-input">Custom BML</label>
+            <textarea id="bml-input" spellcheck="false"></textarea>
+            <div class="row">
+              <button id="play-btn" class="primary">▶ Play BML</button>
+              <button id="stop-btn">■ Stop</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside id="inspector">
+        <div id="timeline" class="insp-pane"></div>
+        <div id="live" class="insp-pane"></div>
+      </aside>
+    </main>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
