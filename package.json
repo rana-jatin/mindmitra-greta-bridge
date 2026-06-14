@@ -1,0 +1,49 @@
+{
+  "name": "mindmitra-greta-bridge",
+  "version": "0.1.0",
+  "private": false,
+  "license": "MIT",
+  "type": "module",
+  "description": "Browser BML (Behavior Markup Language) realizer that drives a Ready Player Me avatar via the TalkingHead library, mapping MPEG-4 FAP / FACS Action Units to ARKit-52 blendshapes. A proof of concept for driving a web companion avatar from Greta over the BML standard.",
+  "keywords": [
+    "bml",
+    "saiba",
+    "greta",
+    "talkinghead",
+    "arkit",
+    "fap",
+    "facs",
+    "blendshapes",
+    "avatar"
+  ],
+  "scripts": {
+    "dev": "concurrently -n client,server -c blue,green \"npm:dev:client\" \"npm:dev:server\"",
+    "dev:client": "vite",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@met4citizen/talkinghead": "^1.7.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "microsoft-cognitiveservices-speech-sdk": "^1.50.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^25.9.3",
+    "@types/three": "^0.184.1",
+    "concurrently": "^10.0.3",
+    "jsdom": "^29.1.1",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.16",
+    "vitest": "^4.1.8"
+  }
+}

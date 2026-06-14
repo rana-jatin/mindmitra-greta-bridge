@@ -1,0 +1,9 @@
+# Normalize text line endings to LF in the repo; mark binaries explicitly so
+# the vendored avatar GLB and other assets are never line-ending mangled.
+* text=auto eol=lf
+*.glb binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mp3 binary
+*.wav binary
