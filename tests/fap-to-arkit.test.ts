@@ -5,8 +5,19 @@ import {
   mergeDeltas,
   faceUnitsToArkit,
   normalizeFapu,
+  fapFrameToArkit,
 } from '../src/bridge/fap-to-arkit';
+import { DEFAULT_FAPU, type FapuTable } from '../src/bridge/fap-arkit-map';
+import type { FapFrame } from '../src/bridge/fap-frame';
 import type { ArkitDelta } from '../src/bridge/arkit';
+
+/** Build a FapFrame from a plain { fapId: rawValue } record. */
+function fapFrame(values: Record<number, number>): FapFrame {
+  return {
+    frameNumber: 0,
+    values: new Map(Object.entries(values).map(([k, v]) => [Number(k), v])),
+  };
+}
 
 /** Look up a blendshape value in a delta list (undefined if absent). */
 function val(deltas: ArkitDelta[], name: string): number | undefined {
@@ -129,5 +140,35 @@ describe('normalizeFapu', () => {
     expect(normalizeFapu(512, 1, 1)).toBe(0.5);
     // scaled by FAPU magnitude and reference max
     expect(normalizeFapu(1024, 2, 4)).toBe(0.5);
+  });
+});
+
+describe('fapFrameToArkit', () => {
+  it('maps a raw FAP frame to a merged ARKit pose using DEFAULT_FAPU', () => {
+    // FAP3 (open_jaw, MNS refDeflection 1.0): 1024/1024 / 1.0 = 1.0 -> jawOpen 1.0
+    const pose = fapFrameToArkit(fapFrame({ 3: 1024 }));
+    expect(pose.jawOpen).toBe(1.0);
+  });
+
+  it('merges co-active FAPs (left + right smile halves)', () => {
+    const pose = fapFrameToArkit(fapFrame({ 12: 1024, 13: 1024 }));
+    expect(pose.mouthSmileLeft).toBe(1.0);
+    expect(pose.mouthSmileRight).toBe(1.0);
+  });
+
+  it('honors a per-group FAPU calibration (non-default refDeflection)', () => {
+    // Same raw value, but MNS now needs 2 FAPU for full deflection -> half intensity.
+    const custom: FapuTable = { ...DEFAULT_FAPU, MNS: { magnitude: 1, refDeflection: 2.0 } };
+    expect(fapFrameToArkit(fapFrame({ 3: 1024 }), custom).jawOpen).toBe(0.5);
+  });
+
+  it('applies the ENS group calibration to a cheek-lift FAP', () => {
+    // FAP41 (lift_l_cheek, ENS refDeflection 0.6): 300/1024 / 0.6 * gain 0.9
+    const pose = fapFrameToArkit(fapFrame({ 41: 300 }));
+    expect(pose.cheekSquintLeft).toBeCloseTo(0.439, 3);
+  });
+
+  it('skips unmodeled / group-1 FAPs', () => {
+    expect(fapFrameToArkit(fapFrame({ 1: 800, 999: 500 }))).toEqual({});
   });
 });

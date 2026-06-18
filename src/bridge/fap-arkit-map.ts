@@ -477,3 +477,41 @@ export const FAP_TO_ARKIT: Record<number, FapMapEntry> = {
     targets: [{ name: 'noseSneerRight', gain: 0.8, side: R }],
   },
 };
+
+/** The MPEG-4 FAP Units a raw FAP value can be expressed in. */
+export type FapuGroup = FapMapEntry['fapu'];
+
+/** Calibration for one FAPU group, consumed by `normalizeFapu`. */
+export interface FapuParams {
+  /** Size of one FAPU in the avatar's normalized space (model-specific). */
+  magnitude: number;
+  /** Displacement (same space) that reads as full intensity, amount = 1. */
+  refDeflection: number;
+}
+
+/** Per-group FAPU calibration: how a raw FAP stream normalizes to [0,1]/[-1,1]. */
+export type FapuTable = Record<FapuGroup, FapuParams>;
+
+/**
+ * Default FAPU calibration — the avatar's MPEG-4 Facial Definition Parameters.
+ *
+ * Raw FAPs arrive as integer multiples of FAPU/1024; `normalizeFapu(raw, mag,
+ * ref)` turns them into the normalized intensity the converter expects.
+ * `magnitude` is kept at 1 (one FAPU == one normalized unit of displacement) and
+ * `refDeflection` says how many FAPU equal a *full* expression for that facial
+ * region — bigger regions (jaw via MNS) travel farther than subtle ones
+ * (eyelids via IRISD, brow knit via ES) before they read as maxed out.
+ *
+ * These are documented **v1 estimates**, not measured from a specific rig. A
+ * real deployment calibrates them against its avatar's FDP and passes its own
+ * table to `fapFrameToArkit`; this is the work the `normalizeFapu` hook was
+ * staged for. See `docs/fap-arkit-mapping.md`.
+ */
+export const DEFAULT_FAPU: FapuTable = {
+  MNS: { magnitude: 1, refDeflection: 1.0 }, // mouth-nose separation (jaw/lip vertical)
+  MW: { magnitude: 1, refDeflection: 0.8 }, // mouth width (corner stretch/shift)
+  ENS: { magnitude: 1, refDeflection: 0.6 }, // eye-nose separation (brow/cheek raise)
+  ES: { magnitude: 1, refDeflection: 0.6 }, // eye separation (brow knit, cheek puff)
+  IRISD: { magnitude: 1, refDeflection: 0.5 }, // iris diameter (eyelids)
+  AU: { magnitude: 1, refDeflection: 1.0 }, // angular unit (10^-5 rad)
+};

@@ -28,6 +28,19 @@ export const PUBLIC_RPM_SAMPLE_URL =
 /** Backend TTS endpoint (proxied by Vite to the Node server in dev). */
 export const TTS_ENDPOINT = '/api/tts';
 
+/**
+ * Live Greta connection. `GRETA_WS_URL` points at an ActiveMQ↔WebSocket bridge
+ * (STOMP over WebSocket) that relays Greta's output. Empty -> the demo runs on
+ * {@link MockGretaSource} with no Greta install. `GRETA_BML_TOPIC` carries
+ * Greta's Realizer BML; `GRETA_FAP_TOPIC` carries its MPEG-4 FAP frame stream
+ * (the per-frame facial dynamics, realized by {@link FapStreamPlayer}). Confirm
+ * the actual topic names in Greta's module config. All come from Vite-exposed
+ * env vars (`VITE_` prefix); see .env.example.
+ */
+export const GRETA_WS_URL = import.meta.env.VITE_GRETA_WS_URL ?? '';
+export const GRETA_BML_TOPIC = import.meta.env.VITE_GRETA_BML_TOPIC ?? 'greta.Realizer.BML';
+export const GRETA_FAP_TOPIC = import.meta.env.VITE_GRETA_FAP_TOPIC ?? 'greta.Realizer.FAP';
+
 /** Camera framing preset for TalkingHead. */
 export const CAMERA_VIEW = 'upper';
 

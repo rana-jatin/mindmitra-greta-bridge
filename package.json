@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@met4citizen/talkinghead": "^1.7.0",
+    "@stomp/stompjs": "^7.3.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",

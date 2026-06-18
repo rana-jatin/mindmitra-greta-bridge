@@ -36,11 +36,43 @@ MW = mouth width, ENS = eye-nose separation, ES = eye separation,
 IRISD = iris diameter, AU = 1e-5 radian for rotations) are defined **per face
 model** in the MPEG-4 FDP, so true normalization is model-specific.
 
-`normalizeFapu(rawFap, fapuMagnitude, refMaxDeflection)` is the documented hook
-for an adapter to convert a raw Greta FAP stream into the `[0,1]` intensity this
-bridge expects. v1 defaults assume one full expressive deflection ≈ one FAPU;
-each FAP entry records its `fapu` type so a real adapter can supply the right
-magnitude.
+`normalizeFapu(rawFap, fapuMagnitude, refMaxDeflection)` converts a raw FAP into
+the `[0,1]`/`[-1,1]` intensity this bridge expects. It is driven by a per-group
+**`FapuTable`** — the avatar's facial-definition parameters. The default,
+`DEFAULT_FAPU`, says how many FAPU equal a *full* expression for each region
+(bigger regions travel farther before they read as maxed out):
+
+| Group | What it scales | `refDeflection` (FAPU) |
+|---|---|---|
+| MNS | jaw / lip vertical | 1.0 |
+| MW | mouth width (corner stretch/shift) | 0.8 |
+| ENS | brow / cheek raise | 0.6 |
+| ES | brow knit, cheek puff | 0.6 |
+| IRISD | eyelids | 0.5 |
+| AU | angular (1e-5 rad) | 1.0 |
+
+These are documented **v1 estimates**, not measured from a specific rig. Each FAP
+entry records its `fapu` group, so `fapFrameToArkit(frame, fapu)` looks up the
+right calibration per FAP; a real deployment passes a table tuned to its avatar's
+FDP. This is the path the `normalizeFapu` hook was staged for — see below.
+
+### The FAP frame stream
+
+Beyond discrete BML `<face>` units, Greta emits a continuous **FAP frame stream**
+(its fine-grained per-frame facial dynamics). The bridge realizes it as a second
+path, distinct from the BML timeline:
+
+```
+.fap frames → parseFapFrames (fap-frame.ts)
+            → fapFrameToArkit  (normalizeFapu per group → FAP table → mergeDeltas)
+            → FapStreamPlayer  (commit each frame in time; hold between frames;
+                                strip lower-face morphs while speech plays)
+```
+
+`parseFapFrames` reads the canonical `.fap` ASCII layout (header, then per frame a
+68-bit mask line + a value line); see [`src/bridge/fap-frame.ts`](../src/bridge/fap-frame.ts)
+and the sample in [`data/fap-samples/`](../data/fap-samples/). Unlike a BML
+behavior, a FAP frame *is* the pose — no envelope is applied.
 
 ## FACS Action Unit → ARKit
 

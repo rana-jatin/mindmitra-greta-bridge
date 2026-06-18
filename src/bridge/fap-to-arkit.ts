@@ -12,11 +12,14 @@
 
 import { clamp01, type ArkitBlendshape, type ArkitDelta, type ArkitMap } from './arkit';
 import {
+  DEFAULT_FAPU,
   FACS_TO_ARKIT,
   FAP_TO_ARKIT,
   type FaceMapEntry,
+  type FapuTable,
   type TargetSpec,
 } from './fap-arkit-map';
+import type { FapFrame } from './fap-frame';
 
 /** Laterality filter for unilateral units (a wink, a one-sided brow raise). */
 export type Side = 'left' | 'right' | 'center';
@@ -126,4 +129,26 @@ export function normalizeFapu(
 ): number {
   const displacement = (rawFap / 1024) * fapuMagnitude;
   return displacement / refMaxDeflection;
+}
+
+/**
+ * Convert a whole decoded FAP frame (sparse FAP id -> raw value) into one merged
+ * ARKit pose. Each FAP is normalized via {@link normalizeFapu} using its group's
+ * calibration from `fapu` (defaults to {@link DEFAULT_FAPU}), then mapped through
+ * the FAP table. Unknown FAPs (including the MPEG-4 group-1 viseme/expression
+ * FAPs we leave to TalkingHead's lip-sync) are skipped. This is the path that
+ * brings Greta's per-frame facial dynamics onto the avatar — and the one that
+ * finally exercises the `normalizeFapu` hook with a real per-model FAPU table.
+ */
+export function fapFrameToArkit(frame: FapFrame, fapu: FapuTable = DEFAULT_FAPU): ArkitMap {
+  const lists: ArkitDelta[][] = [];
+  for (const [fapId, raw] of frame.values) {
+    const entry = FAP_TO_ARKIT[fapId];
+    if (!entry) continue; // unmodeled / group-1 FAP -> degrade gracefully
+    const { magnitude, refDeflection } = fapu[entry.fapu];
+    const amount = normalizeFapu(raw, magnitude, refDeflection);
+    // Each FAP entry already carries its own laterality, so no side filter here.
+    lists.push(fapToArkit(fapId, amount));
+  }
+  return mergeDeltas(...lists);
 }

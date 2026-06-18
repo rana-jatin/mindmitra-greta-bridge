@@ -1,14 +1,24 @@
 # Architecture
 
-How `mindmitra-greta-bridge` turns BML into avatar motion, where the service
-boundaries are, and what is deliberately out of scope.
+How `mindmitra-greta-bridge` turns Greta's output into avatar motion, where the
+service boundaries are, and what is deliberately out of scope.
+
+Greta emits **two** streams; the bridge realizes both onto one avatar:
 
 ```
-behavior source ──BML──► parser ──► scheduler ──► realizer ──► TalkingHead driver ──► avatar
-(mock / Greta)            (objects)   (ms timeline)  (per-frame)   (realtime morphs)     (Three.js)
-                                                        │
-                                              TTS client ──► /api/tts (Node + Azure)
+behavior source ─BML──► parser ─► scheduler ─► realizer ──► TalkingHead driver ──► avatar
+(mock / Greta)          (objects)  (ms timeline) (per-frame)   (realtime morphs)     (Three.js)
+      │                                              │              ▲
+      │                                    TTS client ─► /api/tts    │
+      └─FAP frames──► FAP stream player ───────────────────────────►┘
+                      (normalize → map → per-frame pose)
 ```
+
+- **BML path** — discrete, timed behaviors (`<face>`, `<head>`, `<gaze>`,
+  `<speech>`) shaped by attack/sustain/release envelopes.
+- **FAP path** — a continuous MPEG-4 FAP frame stream (Greta's fine-grained
+  per-frame facial dynamics): each frame is decoded, normalized, mapped to ARKit,
+  and committed as-is (no envelope — the frame *is* the pose).
 
 One module per stage, all under `src/bridge/` except the avatar coupling
 (`src/avatar/`) and the sources (`src/behavior-source/`).
@@ -72,15 +82,28 @@ carrying all seven sync points in ms plus its source payload.
 ## 2. Service boundary
 
 **Client (browser, Vite + TS)** — parser, scheduler, FAP/FACS map, realizer,
-TalkingHead driver, inspector. The avatar library is touched **only** by
-`src/avatar/talkinghead-driver.ts`.
+FAP stream player, TalkingHead driver, inspector. The avatar library is touched
+**only** by `src/avatar/talkinghead-driver.ts`.
 
-**Behavior source** — implements `BehaviorSource { connect, onBml, disconnect }`.
-The demo uses `MockGretaSource` (canned BML). `GretaWebSocketAdapter` is a
-documented stub for a real Greta engine, which publishes BML on an ActiveMQ/JMS
-bus; the integration is **Greta → ActiveMQ → ActiveMQ↔WebSocket bridge →
-adapter**. We connect purely over the BML wire protocol — **no Greta code is
-vendored or linked**, which is what keeps this repo MIT while Greta is GPL-3.
+**Behavior source** — implements `BehaviorSource { connect, onBml, onFap?, disconnect }`.
+By default the demo uses `MockGretaSource` (canned BML) and `MockFapSource`
+(a canned FAP frame track). `GretaWebSocketAdapter` connects to a real Greta
+engine, which publishes on an ActiveMQ/JMS bus, over **STOMP-over-WebSocket**:
+**Greta → ActiveMQ → ActiveMQ↔WebSocket bridge → adapter**. It subscribes to
+**two** topics:
+
+- the **BML topic** — `extractBml` slices each `<bml>` payload (dropping BAP/audio
+  frames) and forwards it to the realizer;
+- the **FAP topic** — `extractFap` + `parseFapFrames` decode each MPEG-4 FAP frame
+  batch and forward it to the `FapStreamPlayer`, which drives the avatar's face
+  directly. While a FAP stream is active it owns the blendshapes; BML head/gaze/
+  speech keep flowing through the realizer.
+
+It auto-reconnects on a broker drop. The source is selected by the
+`VITE_GRETA_WS_URL` env var (empty → mock; topics via `VITE_GRETA_BML_TOPIC` /
+`VITE_GRETA_FAP_TOPIC`; see [README](README.md)). We connect purely over the
+wire protocol — **no Greta code is vendored or linked**, which is what keeps this
+repo MIT while Greta is GPL-3.
 
 **TTS backend (Node + Express + Azure, `server/`)** — `POST /api/tts { text }`
 returns `{ audioBase64, words, wtimes, wdurations, durationMs }`. It collects
@@ -102,8 +125,10 @@ the decisions:
   map to the same 52 ARKit blendshapes. FACS is the better-developed table.
 - **Normalized amounts.** The converter takes a normalized intensity (`[0,1]`
   unipolar, `[-1,1]` for bipolar params like jaw shift). Converting raw MPEG-4
-  FAPU units (model-specific) into that intensity is an adapter concern, exposed
-  as `normalizeFapu(...)`.
+  FAPU units (model-specific) into that intensity is `normalizeFapu(...)`, driven
+  by a per-group `FapuTable` (`DEFAULT_FAPU`, the avatar's facial-definition
+  parameters). The FAP path uses this for every frame via `fapFrameToArkit`; a
+  real deployment passes a table calibrated to its avatar's FDP.
 - **Gains + co-activation.** Each AU/FAP drives one or more ARKit targets with a
   gain; secondary targets are small (e.g. AU6 adds a Duchenne lid squint, AU12
   adds a little cheek raise). `mergeDeltas` sums overlapping contributions, then
@@ -131,14 +156,19 @@ the decisions:
 ## 4. Non-goals (explicit)
 
 - **No full body / BAP.** Only facial expression, head, and gaze. MPEG-4
-  BAP/body and full-body gesture frames are out of scope and ignored.
+  BAP/body and full-body gesture frames are out of scope and ignored. (The
+  low-level **FAP** frame stream *is* in scope — see the FAP path above.)
 - **No LLM / ASR / dialogue / turn-taking.** Those are Greta's (or MindMitra's)
-  job. This bridge is *behavior realization only* — BML in, motion out.
+  job. This bridge is *behavior realization only* — behavior in, motion out.
 - **Not an exhaustive FACS/MPEG-4 implementation.** The mapping is a documented
-  representative v1 subset.
+  representative v1 subset, and `DEFAULT_FAPU` is a documented v1 calibration.
 - **Eyeball-rotation and head-pose FAPs/AUs are not in the blendshape map** —
   gaze and head are handled by `<gaze>`/`<head>`, not by morph conversion.
 - **The MPEG-4 high-level viseme/expression group (FAP group 1) is not used for
-  the mouth** — visemes during speech come from TalkingHead's lip-sync engine.
-- **No real Greta runtime in this repo.** Interop is over BML only; the adapter
-  is a stub.
+  the mouth** — visemes during speech come from TalkingHead's lip-sync engine,
+  and the FAP player strips lower-face morphs while speech plays.
+- **No simultaneous BML+FAP face arbitration.** When a FAP stream plays it owns
+  the blendshapes; layering it *under* BML face behaviors is a noted follow-up.
+- **No real Greta runtime in this repo.** Interop is over the wire (BML + FAP
+  frames) — the adapter speaks STOMP-over-WebSocket to Greta's bus; Greta itself
+  is run separately.

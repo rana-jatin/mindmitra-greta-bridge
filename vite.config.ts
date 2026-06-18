@@ -13,6 +13,13 @@ export default defineConfig({
       },
     },
   },
+  // TalkingHead dynamically imports sibling files (lipsync-en.mjs etc.) via
+  // relative paths. Pre-bundling moves it to .vite/deps/ and breaks those
+  // imports; excluding it lets Vite serve it from its real node_modules path
+  // so the relative resolution works correctly.
+  optimizeDeps: {
+    exclude: ['@met4citizen/talkinghead'],
+  },
   build: {
     target: 'es2022',
     // three.js + TalkingHead are a large, unavoidable vendor bundle for a 3D
